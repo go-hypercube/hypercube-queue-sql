@@ -9,7 +9,7 @@ import (
 )
 
 const recordColumns = `message_key, message_id, queue_name, job_namespace, job_name,
-	payload, payload_present, extra, extra_present, visibility_timeout_ns,
+	payload_encoding, payload, payload_present, extra, extra_present, visibility_timeout_ns,
 	delay_ns, attempt, delivery_token`
 
 type rowScanner interface {
@@ -29,6 +29,7 @@ type deliveryToken struct {
 
 func scanRecord(scanner rowScanner) (storedRecord, error) {
 	var (
+		encoding        int64
 		record          storedRecord
 		id              []byte
 		queueName       []byte
@@ -49,6 +50,7 @@ func scanRecord(scanner rowScanner) (storedRecord, error) {
 		&queueName,
 		&namespace,
 		&jobName,
+		&encoding,
 		&payload,
 		&payloadPresent,
 		&extra,
@@ -61,6 +63,9 @@ func scanRecord(scanner rowScanner) (storedRecord, error) {
 		return storedRecord{}, err
 	}
 
+	if encoding < 0 || encoding > 255 {
+		return storedRecord{}, fmt.Errorf("sql queue: payload encoding outside uint8 range")
+	}
 	maxInt := int64(^uint(0) >> 1)
 	if attempt < 0 || attempt > maxInt {
 		return storedRecord{}, fmt.Errorf("sql queue: stored attempt %d is outside the Go int range", attempt)
@@ -82,6 +87,7 @@ func scanRecord(scanner rowScanner) (storedRecord, error) {
 		Namespace:         string(namespace),
 		JobName:           string(jobName),
 		Delay:             time.Duration(delayNanos),
+		PayloadEncoding:   queue.PayloadEncoding(encoding),
 		Payload:           cloneBytes(payload),
 		Extra:             cloneBytes(extra),
 		Attempt:           int(attempt),
