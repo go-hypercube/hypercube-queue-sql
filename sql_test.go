@@ -40,6 +40,12 @@ func TestQueueImplementsAllContractsAndMigratesIdempotently(t *testing.T) {
 	`).Scan(&table)
 	require.NoError(t, err)
 	require.Equal(t, "hypercube_queue_messages", table)
+	// Fresh schemas declare the encoding column with a non-null plaintext default.
+	var notNull int
+	var defaultValue string
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT "notnull", dflt_value FROM pragma_table_info('hypercube_queue_messages') WHERE name = 'payload_encoding'`).Scan(&notNull, &defaultValue))
+	require.Equal(t, 1, notNull)
+	require.Equal(t, "0", defaultValue)
 }
 
 func TestPushPopOwnershipBatchErrorsAndIDReuse(t *testing.T) {
@@ -122,6 +128,7 @@ func TestRetryVisibilityExpiryAndExtension(t *testing.T) {
 	msg := &queue.Message{
 		ID:                "retry-message",
 		QueueName:         "jobs",
+		PayloadEncoding:   queue.PayloadEncoding(237),
 		Payload:           []byte("before"),
 		Extra:             []byte("old"),
 		VisibilityTimeout: 80 * time.Millisecond,

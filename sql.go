@@ -354,10 +354,10 @@ func (q *Queue) insert(ctx context.Context, msg *queue.Message) error {
 	}
 	query := fmt.Sprintf(`INSERT INTO %s (
 		storage_scope, message_key, queue_key, message_id, queue_name,
-		job_namespace, job_name, payload, payload_present, extra, extra_present,
+		job_namespace, job_name, payload_encoding, payload, payload_present, extra, extra_present,
 		visibility_timeout_ns, delay_ns, attempt, state, available_at_us,
 		visibility_deadline_us, delivery_token, enqueue_token, state_changed_at_us
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, %s + ?, ?, ?, ?, %s)%s`,
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, %s + ?, ?, ?, ?, %s)%s`,
 		messagesTable, now, now, conflictClause)
 	if _, err := tx.ExecContext(ctx, q.dialect.bind(query),
 		q.storageScope,
@@ -367,6 +367,7 @@ func (q *Queue) insert(ctx context.Context, msg *queue.Message) error {
 		[]byte(msg.QueueName),
 		[]byte(msg.Namespace),
 		[]byte(msg.JobName),
+		int(msg.PayloadEncoding),
 		payload,
 		payloadPresent,
 		extra,

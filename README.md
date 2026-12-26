@@ -278,3 +278,13 @@ go test -race -count=1 -timeout=5m -v ./...
 ```
 
 Live suites use unique namespaces or resource names and bounded contexts. Cleanup removes only test-owned resources; shared adapter schema tables remain. To check repeatability, run the same command with `-count=2`. Container checks require Docker-capable execution or GitHub Actions.
+
+## Payload encoding
+
+The driver preserves `Message.PayloadEncoding` as opaque uint8 metadata, including
+unknown values, through delivery, retries, lease expiration, dead letters and
+redrive. Payload bytes are never decrypted or re-encrypted by the driver.
+Run `Migrate` before starting producers/workers. The table definition includes
+the non-null integer `payload_encoding` column with default zero. `Migrate`
+creates the current schema; it does not upgrade older schemas. Reads validate
+the uint8 range and preserve unknown in-range encodings.

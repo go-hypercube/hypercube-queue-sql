@@ -52,11 +52,12 @@ func liveQueueContract(t *testing.T, driver, dsn string, dialect Dialect) {
 	first, second := open(), open()
 	t.Run("lifecycle", func(t *testing.T) {
 		q, peer := queues(t, first, second, dialect)
-		input := &queue.Message{ID: "id", QueueName: "jobs", Payload: []byte("original"), VisibilityTimeout: time.Minute}
+		input := &queue.Message{ID: "id", QueueName: "jobs", PayloadEncoding: queue.PayloadEncoding(237), Payload: []byte("original"), VisibilityTimeout: time.Minute}
 		require.NoError(t, q.Push(ctx, input))
 		liveBatchError(t, peer.Push(ctx, &queue.Message{ID: "id", QueueName: "other"}), queue.ErrAlreadyExists)
 		input.Payload[0] = 'X'
 		delivery := livePop(t, ctx, peer, "jobs")
+		require.Equal(t, input.PayloadEncoding, delivery.PayloadEncoding)
 		require.Equal(t, []byte("original"), delivery.Payload)
 		require.Equal(t, 1, delivery.Attempt)
 		require.NoError(t, q.ExtendVisibility(ctx, time.Hour, delivery))
@@ -66,6 +67,7 @@ func liveQueueContract(t *testing.T, driver, dsn string, dialect Dialect) {
 		delivery.Delay = 30 * time.Millisecond
 		require.NoError(t, q.Retry(ctx, delivery))
 		delivery = livePop(t, ctx, peer, "jobs")
+		require.Equal(t, input.PayloadEncoding, delivery.PayloadEncoding)
 		require.Equal(t, 2, delivery.Attempt)
 		require.Equal(t, []byte("retried"), delivery.Payload)
 		require.NoError(t, q.DeadLetter(ctx, delivery))
@@ -76,6 +78,7 @@ func liveQueueContract(t *testing.T, driver, dsn string, dialect Dialect) {
 		require.NoError(t, err)
 		require.Equal(t, 1, n)
 		delivery = livePop(t, ctx, q, "jobs")
+		require.Equal(t, input.PayloadEncoding, delivery.PayloadEncoding)
 		require.Equal(t, 1, delivery.Attempt)
 		require.NoError(t, peer.Ack(ctx, delivery))
 		stats, err = q.Stats(ctx, "jobs")
@@ -255,4 +258,36 @@ func TestLiveQueueSkipLocked(t *testing.T) {
 			require.NoError(t, peer.Ack(ctx, livePop(t, ctx, peer, "jobs")))
 		})
 	}
+}
+
+// TestLivePostgresFreshSchema checks creation and repeated setup of a fresh
+// schema, then verifies that it can persist payload encoding directly.
+func TestLivePostgresFreshSchema(t *testing.T) {
+	dsn := os.Getenv("POSTGRES_DSN")
+	if dsn == "" {
+		t.Skip("set POSTGRES_DSN for live integration")
+	}
+	db, err := sql.Open("pgx", dsn)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	db.SetMaxOpenConns(1)
+	schema := "hc_payload_" + rand.Text()
+	_, err = db.ExecContext(t.Context(), `CREATE SCHEMA "`+schema+`"`)
+	require.NoError(t, err)
+	defer func() {
+		_, err := db.ExecContext(context.Background(), `DROP SCHEMA "`+schema+`" CASCADE`)
+		require.NoError(t, err)
+	}()
+	_, err = db.ExecContext(t.Context(), `SET search_path TO "`+schema+`"`)
+	require.NoError(t, err)
+	q, err := New(db, PostgreSQL)
+	require.NoError(t, err)
+	require.NoError(t, q.Migrate(t.Context()))
+	require.NoError(t, q.Migrate(t.Context()))
+	require.NoError(t, q.Push(t.Context(), &queue.Message{ID: "fresh-schema", QueueName: "jobs", PayloadEncoding: queue.PayloadEncoding(237)}))
+	messages, err := q.Pop(t.Context(), "jobs", 1)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	require.Equal(t, queue.PayloadEncoding(237), messages[0].PayloadEncoding)
+	require.NoError(t, q.Ack(t.Context(), messages...))
 }
