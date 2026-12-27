@@ -7,8 +7,8 @@ github.com/DATA-DOG/go-sqlmock v1.5.2/go.mod h1:88MAG/4G7SMwSE3CeA0ZKzrT5CiOU3OJ
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/go-co-op/gocron/v2 v2.22.0 h1:uEuH2F7k7VoESb1BYSaffuuV+T0kkpzsC0aXk7/z79I=
 github.com/go-co-op/gocron/v2 v2.22.0/go.mod h1:hiH/U9RMhTi1BBZJmef9s3KC9QwhpBF6PFrvUKaXY9M=
-github.com/go-hypercube/go-hypercube v0.0.0-20261227203207-96289f68f5f2 h1:Go6hPEhPl6jw+Gw0CFhcNc+TjUjIAbMeSPz5LCL9EU8=
-github.com/go-hypercube/go-hypercube v0.0.0-20261227203207-96289f68f5f2/go.mod h1:7IbogIQVuCzo1EcCu2BcZPkfd7VdzQIU5DQ76MdWMZ4=
+github.com/go-hypercube/go-hypercube v0.0.0-20261227214621-3e2e7aed7b45 h1:GT531/09VJHbjp5R/hSQjWyX5gaGjx245VqUyw9lBbE=
+github.com/go-hypercube/go-hypercube v0.0.0-20261227214621-3e2e7aed7b45/go.mod h1:7IbogIQVuCzo1EcCu2BcZPkfd7VdzQIU5DQ76MdWMZ4=
 github.com/go-hypercube/hypercube-cache-memory v0.0.0-20260806114332-e975c82582c0 h1:1qBWIxNhXA9keTtIow5qRMrlUAhnraZLW70lYOzZdzQ=
 github.com/go-hypercube/hypercube-cache-memory v0.0.0-20260806114332-e975c82582c0/go.mod h1:K2ZPeDFpKfr9SuZ4iaqarEbZ0pQvNPwQS7pQHz3CtGM=
 github.com/go-hypercube/hypercube-queue-memory v0.0.0-20261003003617-851cf943d034 h1:FWkVct+gS0nXTVfB6/XcvC72vogQorMIWycC9DWauYw=
