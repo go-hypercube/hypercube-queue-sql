@@ -3,7 +3,7 @@ module github.com/go-hypercube/hypercube-queue-sql
 go 1.27.3
 
 require (
-	github.com/go-hypercube/go-hypercube v0.0.0-20261227203207-96289f68f5f2
+	github.com/go-hypercube/go-hypercube v0.0.0-20261227214621-3e2e7aed7b45
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/mattn/go-sqlite3 v1.14.52

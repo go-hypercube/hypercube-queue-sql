@@ -288,3 +288,5 @@ Run `Migrate` before starting producers/workers. The table definition includes
 the non-null integer `payload_encoding` column with default zero. `Migrate`
 creates the current schema; it does not upgrade older schemas. Reads validate
 the uint8 range and preserve unknown in-range encodings.
+
+Shared application cache and queue are optional. Injected resources remain caller-owned. This queue uses its own SQL connection; the application can omit shared SQL and cache. Application shutdown leaves the pool open.

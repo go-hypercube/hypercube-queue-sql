@@ -12,22 +12,18 @@ import (
 	"testing"
 
 	"github.com/go-hypercube/go-hypercube/app"
-	"github.com/go-hypercube/go-hypercube/cache"
 	"github.com/go-hypercube/go-hypercube/config"
-	"github.com/go-hypercube/go-hypercube/database"
 	"github.com/go-hypercube/go-hypercube/job"
 	"github.com/go-hypercube/go-hypercube/job/payload"
 	sqlqueue "github.com/go-hypercube/hypercube-queue-sql"
 	"github.com/stretchr/testify/require"
 )
 
-// unusedCache supplies the unrelated cache contract. Any accidental cache access
-// in this isolated job test fails immediately through the unimplemented methods.
-type (
-	unusedCache struct{ cache.Cache }
-	// restartJob verifies decrypted application bytes after rebuilding all instances.
-	restartJob struct{ handle func([]byte) error }
-)
+// restartJob verifies decrypted application bytes after rebuilding all instances.
+type restartJob struct {
+	// handle receives decrypted bytes in the reconstructed worker.
+	handle func([]byte) error
+}
 
 func (restartJob) Name() string                                           { return "restart" }
 func (restartJob) RequiresPayloadEncryption() bool                        { return true }
@@ -38,7 +34,7 @@ func TestFreshApplicationEncryptedSQLRecovery(t *testing.T) {
 	t.Setenv("JOB_PAYLOAD_ACTIVE_KEY_ID", "persistent")
 	t.Setenv("JOB_PAYLOAD_KEYS", `{"persistent":"`+base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))+`"}`)
 	path := filepath.Join(t.TempDir(), "application.sqlite")
-	construct := func() (*app.App, *sql.DB) {
+	construct := func() (*app.App, *sql.DB, *sqlqueue.Queue) {
 		db, err := sql.Open("sqlite3", path)
 		require.NoError(t, err)
 		q, err := sqlqueue.New(db, sqlqueue.SQLite, sqlqueue.WithPollingTimeout(0))
@@ -48,11 +44,11 @@ func TestFreshApplicationEncryptedSQLRecovery(t *testing.T) {
 		require.NoError(t, err)
 		protector, err := payload.FromConfig(c)
 		require.NoError(t, err)
-		a, err := app.New(&app.Options{Config: c, Database: db, DatabaseDialect: database.SQLite, Queue: q, Cache: unusedCache{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), JobPayloadEncryption: protector})
+		a, err := app.New(&app.Options{Config: c, Queue: q, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), JobPayloadEncryption: protector})
 		require.NoError(t, err)
-		return a, db
+		return a, db, q
 	}
-	producer, db := construct()
+	producer, db, transport := construct()
 	require.NoError(t, producer.RegisterJob(restartJob{}))
 	require.NoError(t, producer.Dispatch(t.Context(), "restart", []byte("confidential"), job.DispatchConfig{}))
 	var stored []byte
@@ -61,8 +57,14 @@ func TestFreshApplicationEncryptedSQLRecovery(t *testing.T) {
 	require.Equal(t, 1, encoding)
 	require.NotContains(t, string(stored), "confidential")
 	require.NoError(t, producer.Shutdown(t.Context()))
+	require.Nil(t, producer.DB())
+	require.Nil(t, producer.Cache())
+	require.Nil(t, producer.Sessions())
+	require.NoError(t, db.PingContext(t.Context()))
+	_, err := transport.Stats(t.Context(), "default")
+	require.NoError(t, err)
 	require.NoError(t, db.Close())
-	worker, db := construct()
+	worker, db, transport := construct()
 	defer func() { require.NoError(t, db.Close()) }()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -78,6 +80,8 @@ func TestFreshApplicationEncryptedSQLRecovery(t *testing.T) {
 	require.NoError(t, worker.Worker(ctx, app.WorkerOptions{QueueName: "default", Concurrency: 1}))
 	require.True(t, handled)
 	require.NoError(t, worker.Shutdown(t.Context()))
+	_, err = transport.Stats(t.Context(), "default")
+	require.NoError(t, err)
 	var remaining int
 	require.NoError(t, db.QueryRow("SELECT count(*) FROM hypercube_queue_messages").Scan(&remaining))
 	require.Zero(t, remaining)
