@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/database"
+
 	"github.com/go-hypercube/go-hypercube/queue"
 	sqlqueue "github.com/go-hypercube/hypercube-queue-sql"
 	_ "github.com/mattn/go-sqlite3"
@@ -17,7 +19,7 @@ import (
 )
 
 func TestQueueImplementsAllContractsAndMigratesIdempotently(t *testing.T) {
-	require.ErrorIs(t, newQueue(t, nil, sqlqueue.SQLite), sqlqueue.ErrNilDatabase)
+	require.ErrorIs(t, newQueue(t, nil, sqlqueue.SQLite), database.ErrDatabaseRequired)
 
 	db := openDatabase(t)
 	_, err := sqlqueue.New(db, sqlqueue.Dialect("oracle"))
