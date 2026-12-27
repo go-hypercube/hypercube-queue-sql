@@ -27,13 +27,8 @@ const (
 	SQLite Dialect = "sqlite"
 )
 
-var (
-	// ErrNilDatabase is returned by New when db is nil.
-	ErrNilDatabase = errors.New("sql queue: database is required")
-
-	// ErrUnsupportedDialect is returned by New when dialect is not supported.
-	ErrUnsupportedDialect = errors.New("sql queue: unsupported dialect")
-)
+// ErrUnsupportedDialect is returned by New when dialect is not supported.
+var ErrUnsupportedDialect = errors.New("sql queue: unsupported dialect")
 
 func (d Dialect) validate() error {
 	switch d {

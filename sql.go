@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/database"
+
 	"github.com/go-hypercube/go-hypercube/queue"
 )
 
@@ -104,7 +106,7 @@ var (
 // ownership of db and must close it after all queue operations have stopped.
 func New(db *sql.DB, dialect Dialect, options ...Option) (*Queue, error) {
 	if db == nil {
-		return nil, ErrNilDatabase
+		return nil, fmt.Errorf("hypercube-queue-sql: %w", database.ErrDatabaseRequired)
 	}
 	if err := dialect.validate(); err != nil {
 		return nil, err
