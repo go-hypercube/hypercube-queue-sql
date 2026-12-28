@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/go-hypercube/go-hypercube/app"
-	"github.com/go-hypercube/go-hypercube/config"
 	"github.com/go-hypercube/go-hypercube/job"
 	"github.com/go-hypercube/go-hypercube/job/payload"
 	sqlqueue "github.com/go-hypercube/hypercube-queue-sql"
@@ -40,11 +39,9 @@ func TestFreshApplicationEncryptedSQLRecovery(t *testing.T) {
 		q, err := sqlqueue.New(db, sqlqueue.SQLite, sqlqueue.WithPollingTimeout(0))
 		require.NoError(t, err)
 		require.NoError(t, q.Migrate(t.Context()))
-		c, err := config.NewEnvConfig("")
+		protector, err := payload.New(payload.Options{RequireAll: true, ActiveKeyID: "persistent", Keys: map[string][]byte{"persistent": bytes.Repeat([]byte{7}, 32)}})
 		require.NoError(t, err)
-		protector, err := payload.FromConfig(c)
-		require.NoError(t, err)
-		a, err := app.New(&app.Options{Config: c, Queue: q, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), JobPayloadEncryption: protector})
+		a, err := app.New(&app.Options{Queue: q, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), JobPayloadEncryption: protector})
 		require.NoError(t, err)
 		return a, db, q
 	}
