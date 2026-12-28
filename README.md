@@ -47,6 +47,7 @@ go get github.com/go-hypercube/hypercube-queue-sql
 package main
 
 import (
+    "github.com/go-hypercube/go-hypercube/database"
     "context"
     "database/sql"
     "errors"
@@ -67,7 +68,7 @@ func main() {
     }
     defer db.Close()
 
-    q, err := sqlqueue.New(db, sqlqueue.PostgreSQL,
+    q, err := sqlqueue.New(db, database.Postgres,
         sqlqueue.WithStorageNamespace("myapp"),
         sqlqueue.WithPollingTimeout(2*time.Second),
         sqlqueue.WithPollingInterval(25*time.Millisecond),

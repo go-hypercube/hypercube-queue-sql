@@ -19,13 +19,13 @@ import (
 )
 
 func TestQueueImplementsAllContractsAndMigratesIdempotently(t *testing.T) {
-	require.ErrorIs(t, newQueue(t, nil, sqlqueue.SQLite), database.ErrDatabaseRequired)
+	require.ErrorIs(t, newQueue(t, nil, database.SQLite), database.ErrDatabaseRequired)
 
 	db := openDatabase(t)
-	_, err := sqlqueue.New(db, sqlqueue.Dialect("oracle"))
-	require.ErrorIs(t, err, sqlqueue.ErrUnsupportedDialect)
+	_, err := sqlqueue.New(db, database.Dialect("oracle"))
+	require.ErrorIs(t, err, database.ErrUnsupportedDialect)
 
-	q, err := sqlqueue.New(db, sqlqueue.SQLite)
+	q, err := sqlqueue.New(db, database.SQLite)
 	require.NoError(t, err)
 	var _ queue.Queue = q
 	var _ queue.VisibilityExtender = q
@@ -371,12 +371,12 @@ func TestConcurrentDuplicatePushHasOneWinner(t *testing.T) {
 
 func TestStorageIsolationAndConcurrentWorkers(t *testing.T) {
 	db := openDatabase(t)
-	q1, err := sqlqueue.New(db, sqlqueue.SQLite,
+	q1, err := sqlqueue.New(db, database.SQLite,
 		sqlqueue.WithStorageNamespace("one"),
 		sqlqueue.WithPollingTimeout(0),
 	)
 	require.NoError(t, err)
-	q2, err := sqlqueue.New(db, sqlqueue.SQLite,
+	q2, err := sqlqueue.New(db, database.SQLite,
 		sqlqueue.WithStorageNamespace("two"),
 		sqlqueue.WithPollingTimeout(0),
 	)
@@ -434,7 +434,7 @@ func TestStorageIsolationAndConcurrentWorkers(t *testing.T) {
 func migratedQueue(t *testing.T, options ...sqlqueue.Option) (*sqlqueue.Queue, *sql.DB) {
 	t.Helper()
 	db := openDatabase(t)
-	q, err := sqlqueue.New(db, sqlqueue.SQLite, options...)
+	q, err := sqlqueue.New(db, database.SQLite, options...)
 	require.NoError(t, err)
 	require.NoError(t, q.Migrate(context.Background()))
 	return q, db
@@ -451,7 +451,7 @@ func openDatabase(t *testing.T) *sql.DB {
 	return db
 }
 
-func newQueue(t *testing.T, db *sql.DB, dialect sqlqueue.Dialect) error {
+func newQueue(t *testing.T, db *sql.DB, dialect database.Dialect) error {
 	t.Helper()
 	_, err := sqlqueue.New(db, dialect)
 	return err

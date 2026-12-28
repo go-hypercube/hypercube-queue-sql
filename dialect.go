@@ -3,80 +3,17 @@ package sqlqueue
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
-	"strings"
+
+	"github.com/go-hypercube/go-hypercube/database"
 )
 
 const messagesTable = "hypercube_queue_messages"
 
-// Dialect identifies a SQL implementation supported by this driver.
-type Dialect string
-
-const (
-	// PostgreSQL selects PostgreSQL-compatible statements. PostgreSQL 9.5 or
-	// newer is required for SKIP LOCKED.
-	PostgreSQL Dialect = "postgres"
-
-	// MySQL selects MySQL-compatible statements. MySQL 8.0 or newer with InnoDB
-	// is required for SKIP LOCKED and transactional row locking.
-	MySQL Dialect = "mysql"
-
-	// SQLite selects SQLite-compatible statements. SQLite 3.35 or newer is
-	// required for UPDATE RETURNING.
-	SQLite Dialect = "sqlite"
-)
-
-// ErrUnsupportedDialect is returned by New when dialect is not supported.
-var ErrUnsupportedDialect = errors.New("sql queue: unsupported dialect")
-
-func (d Dialect) validate() error {
+// migrationStatements returns the queue schema for the validated dialect.
+func migrationStatements(d database.Dialect) []string {
 	switch d {
-	case PostgreSQL, MySQL, SQLite:
-		return nil
-	default:
-		return fmt.Errorf("%w %q", ErrUnsupportedDialect, d)
-	}
-}
-
-func (d Dialect) bind(query string) string {
-	if d != PostgreSQL {
-		return query
-	}
-
-	var builder strings.Builder
-	builder.Grow(len(query) + 16)
-	parameter := 1
-	for _, char := range query {
-		if char == '?' {
-			fmt.Fprintf(&builder, "$%d", parameter)
-			parameter++
-			continue
-		}
-		builder.WriteRune(char)
-	}
-	return builder.String()
-}
-
-func (d Dialect) nowMicros() string {
-	switch d {
-	case PostgreSQL:
-		return "CAST(EXTRACT(EPOCH FROM clock_timestamp()) * 1000000 AS BIGINT)"
-	case MySQL:
-		// CURRENT_TIMESTAMP uses the session time zone, and UNIX_TIMESTAMP
-		// interprets it in that same zone. Passing UTC_TIMESTAMP to
-		// UNIX_TIMESTAMP would apply a non-UTC session offset twice.
-		return "CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6)) * 1000000 AS SIGNED)"
-	case SQLite:
-		return "CAST((julianday('now') - 2440587.5) * 86400000000 AS INTEGER)"
-	default:
-		panic("unsupported SQL queue dialect")
-	}
-}
-
-func (d Dialect) migrationStatements() []string {
-	switch d {
-	case PostgreSQL:
+	case database.Postgres:
 		return []string{
 			`CREATE TABLE IF NOT EXISTS hypercube_queue_messages (
 				storage_scope CHAR(64) NOT NULL,
@@ -109,7 +46,7 @@ func (d Dialect) migrationStatements() []string {
 			`CREATE INDEX IF NOT EXISTS hypercube_queue_state_idx
 				ON hypercube_queue_messages (storage_scope, queue_key, state, state_changed_at_us)`,
 		}
-	case MySQL:
+	case database.MySQL:
 		return []string{
 			`CREATE TABLE IF NOT EXISTS hypercube_queue_messages (
 				storage_scope CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -139,7 +76,7 @@ func (d Dialect) migrationStatements() []string {
 				INDEX hypercube_queue_state_idx (storage_scope, queue_key, state, state_changed_at_us)
 			) ENGINE=InnoDB`,
 		}
-	case SQLite:
+	case database.SQLite:
 		return []string{
 			`CREATE TABLE IF NOT EXISTS hypercube_queue_messages (
 				storage_scope TEXT NOT NULL,
@@ -184,7 +121,7 @@ func (q *Queue) Migrate(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	for _, statement := range q.dialect.migrationStatements() {
+	for _, statement := range migrationStatements(q.dialect) {
 		if _, err := q.db.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("sql queue: migrate schema: %w", err)
 		}

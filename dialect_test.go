@@ -4,19 +4,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/database"
+
 	"github.com/stretchr/testify/require"
 )
 
 func TestDialectBindingAndMigrations(t *testing.T) {
-	require.Equal(t, "SELECT $1, $2", PostgreSQL.bind("SELECT ?, ?"))
-	require.Equal(t, "SELECT ?, ?", MySQL.bind("SELECT ?, ?"))
-	require.Equal(t, "SELECT ?, ?", SQLite.bind("SELECT ?, ?"))
-	require.Contains(t, MySQL.nowMicros(), "CURRENT_TIMESTAMP(6)")
-	require.NotContains(t, MySQL.nowMicros(), "UTC_TIMESTAMP")
+	require.Equal(t, "SELECT $1, $2", database.Postgres.Bind("SELECT ?, ?"))
+	require.Equal(t, "SELECT ?, ?", database.MySQL.Bind("SELECT ?, ?"))
+	require.Equal(t, "SELECT ?, ?", database.SQLite.Bind("SELECT ?, ?"))
+	require.Contains(t, database.MySQL.NowMicros(), "CURRENT_TIMESTAMP(6)")
+	require.NotContains(t, database.MySQL.NowMicros(), "UTC_TIMESTAMP")
 
-	for _, dialect := range []Dialect{PostgreSQL, MySQL, SQLite} {
-		require.NotEmpty(t, dialect.nowMicros())
-		require.NotEmpty(t, dialect.migrationStatements())
+	for _, dialect := range []database.Dialect{database.Postgres, database.MySQL, database.SQLite} {
+		require.NotEmpty(t, dialect.NowMicros())
+		require.NotEmpty(t, migrationStatements(dialect))
 	}
 }
 

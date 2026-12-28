@@ -83,7 +83,7 @@ func WithDefaultVisibilityTimeout(timeout time.Duration) Option {
 // concurrent use. Construct it with New and run Migrate before first use.
 type Queue struct {
 	db      *sql.DB
-	dialect Dialect
+	dialect database.Dialect
 
 	storageNamespace         string
 	storageScope             string
@@ -104,12 +104,12 @@ var (
 
 // New creates a SQL queue without contacting the database. The caller retains
 // ownership of db and must close it after all queue operations have stopped.
-func New(db *sql.DB, dialect Dialect, options ...Option) (*Queue, error) {
+func New(db *sql.DB, dialect database.Dialect, options ...Option) (*Queue, error) {
 	if db == nil {
 		return nil, fmt.Errorf("hypercube-queue-sql: %w", database.ErrDatabaseRequired)
 	}
-	if err := dialect.validate(); err != nil {
-		return nil, err
+	if err := dialect.Validate(); err != nil {
+		return nil, fmt.Errorf("sql queue: dialect: %w", err)
 	}
 
 	q := &Queue{
@@ -211,7 +211,7 @@ func (q *Queue) ExtendVisibility(ctx context.Context, extension time.Duration, m
 		return queue.ErrNotFound
 	}
 
-	now := q.dialect.nowMicros()
+	now := q.dialect.NowMicros()
 	query := fmt.Sprintf(`UPDATE %s
 		SET visibility_deadline_us = %s + ?,
 			state_changed_at_us = CASE WHEN state_changed_at_us >= %s
@@ -220,7 +220,7 @@ func (q *Queue) ExtendVisibility(ctx context.Context, extension time.Duration, m
 			AND queue_key = ? AND queue_name = ? AND state = %d
 			AND delivery_token = ? AND visibility_deadline_us > %s`,
 		messagesTable, now, now, now, stateInFlight, now)
-	result, err := q.db.ExecContext(ctx, q.dialect.bind(query),
+	result, err := q.db.ExecContext(ctx, q.dialect.Bind(query),
 		durationMicros(extension),
 		q.storageScope,
 		hashKey(msg.ID),
@@ -274,7 +274,7 @@ func (q *Queue) Queues(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	query := fmt.Sprintf(`SELECT DISTINCT queue_name FROM %s WHERE storage_scope = ?`, messagesTable)
-	rows, err := q.db.QueryContext(ctx, q.dialect.bind(query), q.storageScope)
+	rows, err := q.db.QueryContext(ctx, q.dialect.Bind(query), q.storageScope)
 	if err != nil {
 		return nil, fmt.Errorf("sql queue: list queues: %w", err)
 	}
@@ -301,7 +301,7 @@ func (q *Queue) Stats(ctx context.Context, queueName string) (queue.QueueStats, 
 	if err := ctx.Err(); err != nil {
 		return queue.QueueStats{}, err
 	}
-	now := q.dialect.nowMicros()
+	now := q.dialect.NowMicros()
 	query := fmt.Sprintf(`SELECT
 		COALESCE(SUM(CASE WHEN (state = %d AND available_at_us <= %s)
 			OR (state = %d AND visibility_deadline_us <= %s) THEN 1 ELSE 0 END), 0),
@@ -317,7 +317,7 @@ func (q *Queue) Stats(ctx context.Context, queueName string) (queue.QueueStats, 
 		messagesTable)
 
 	stats := queue.QueueStats{Name: queueName}
-	err := q.db.QueryRowContext(ctx, q.dialect.bind(query),
+	err := q.db.QueryRowContext(ctx, q.dialect.Bind(query),
 		q.storageScope,
 		hashKey(queueName),
 		[]byte(queueName),
@@ -338,16 +338,16 @@ func (q *Queue) insert(ctx context.Context, msg *queue.Message) error {
 	payload, payloadPresent := nullableBytes(msg.Payload)
 	extra, extraPresent := nullableBytes(msg.Extra)
 	enqueueToken := rand.Text()
-	now := q.dialect.nowMicros()
+	now := q.dialect.NowMicros()
 	conflictClause := " ON CONFLICT (storage_scope, message_key) DO NOTHING"
 	switch q.dialect {
-	case PostgreSQL:
+	case database.Postgres:
 		// Unlike DO NOTHING, a no-op DO UPDATE retains a lock on the conflicting
 		// row until verification. If a concurrent transaction deletes that row,
 		// PostgreSQL retries the insert instead of leaving a SELECT-after-conflict
 		// race.
 		conflictClause = " ON CONFLICT (storage_scope, message_key) DO UPDATE SET enqueue_token = hypercube_queue_messages.enqueue_token"
-	case MySQL:
+	case database.MySQL:
 		// A no-op update avoids a driver-specific duplicate-key error while
 		// preserving every field of the retained message. The immutable enqueue
 		// token below distinguishes this insert from the conflicting row without
@@ -361,7 +361,7 @@ func (q *Queue) insert(ctx context.Context, msg *queue.Message) error {
 		visibility_deadline_us, delivery_token, enqueue_token, state_changed_at_us
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, %s + ?, ?, ?, ?, %s)%s`,
 		messagesTable, now, now, conflictClause)
-	if _, err := tx.ExecContext(ctx, q.dialect.bind(query),
+	if _, err := tx.ExecContext(ctx, q.dialect.Bind(query),
 		q.storageScope,
 		hashKey(msg.ID),
 		hashKey(msg.QueueName),
@@ -387,7 +387,7 @@ func (q *Queue) insert(ctx context.Context, msg *queue.Message) error {
 	}
 
 	lockClause := " FOR UPDATE"
-	if q.dialect == SQLite {
+	if q.dialect == database.SQLite {
 		lockClause = ""
 	}
 	outcomeQuery := fmt.Sprintf(`SELECT message_id, enqueue_token FROM %s
@@ -396,7 +396,7 @@ func (q *Queue) insert(ctx context.Context, msg *queue.Message) error {
 		storedID    []byte
 		storedToken string
 	)
-	if err := tx.QueryRowContext(ctx, q.dialect.bind(outcomeQuery),
+	if err := tx.QueryRowContext(ctx, q.dialect.Bind(outcomeQuery),
 		q.storageScope,
 		hashKey(msg.ID),
 	).Scan(&storedID, &storedToken); err != nil {
@@ -415,7 +415,7 @@ func (q *Queue) insert(ctx context.Context, msg *queue.Message) error {
 }
 
 func (q *Queue) claim(ctx context.Context, queueName string, maxMessages int) ([]*queue.Message, error) {
-	if q.dialect == SQLite {
+	if q.dialect == database.SQLite {
 		return q.claimSQLite(ctx, queueName, maxMessages)
 	}
 	return q.claimLocked(ctx, queueName, maxMessages)
@@ -428,7 +428,7 @@ func (q *Queue) claimLocked(ctx context.Context, queueName string, maxMessages i
 	}
 	defer rollback(tx)
 
-	now := q.dialect.nowMicros()
+	now := q.dialect.NowMicros()
 	query := fmt.Sprintf(`SELECT %s FROM %s
 		WHERE storage_scope = ? AND queue_key = ? AND queue_name = ?
 			AND ((state = %d AND available_at_us <= %s)
@@ -440,7 +440,7 @@ func (q *Queue) claimLocked(ctx context.Context, queueName string, maxMessages i
 		statePending, now,
 		stateInFlight, now,
 		statePending)
-	rows, err := tx.QueryContext(ctx, q.dialect.bind(query),
+	rows, err := tx.QueryContext(ctx, q.dialect.Bind(query),
 		q.storageScope,
 		hashKey(queueName),
 		[]byte(queueName),
@@ -486,7 +486,7 @@ func (q *Queue) claimLocked(ctx context.Context, queueName string, maxMessages i
 			visibility_deadline_us = %s + ?, delivery_token = ?, state_changed_at_us = %s
 			WHERE storage_scope = ? AND message_key = ?`,
 			messagesTable, stateInFlight, now, now)
-		result, updateErr := tx.ExecContext(ctx, q.dialect.bind(update),
+		result, updateErr := tx.ExecContext(ctx, q.dialect.Bind(update),
 			durationMicros(visibility),
 			token,
 			q.storageScope,
@@ -518,7 +518,7 @@ func (q *Queue) claimSQLite(ctx context.Context, queueName string, maxMessages i
 	}
 	defer rollback(tx)
 
-	now := q.dialect.nowMicros()
+	now := q.dialect.NowMicros()
 	visibilityMicros := `CASE
 		WHEN visibility_timeout_ns = 0 THEN ?
 		WHEN visibility_timeout_ns > 0 THEN visibility_timeout_ns / 1000
@@ -602,7 +602,7 @@ func (q *Queue) settle(ctx context.Context, operation settlement, msgs []*queue.
 }
 
 func (q *Queue) settleOne(ctx context.Context, operation settlement, msg *queue.Message, token string) error {
-	now := q.dialect.nowMicros()
+	now := q.dialect.NowMicros()
 	identityArgs := []any{
 		q.storageScope,
 		hashKey(msg.ID),
@@ -665,7 +665,7 @@ func (q *Queue) settleOne(ctx context.Context, operation settlement, msg *queue.
 		panic("unsupported SQL queue settlement")
 	}
 
-	result, err := q.db.ExecContext(ctx, q.dialect.bind(query), args...)
+	result, err := q.db.ExecContext(ctx, q.dialect.Bind(query), args...)
 	if err != nil {
 		return fmt.Errorf("sql queue: settle message %q: %w", msg.ID, err)
 	}
@@ -680,7 +680,7 @@ func (q *Queue) settleOne(ctx context.Context, operation settlement, msg *queue.
 }
 
 func (q *Queue) redriveChunk(ctx context.Context, queueName string, limit int) (int, error) {
-	if q.dialect == SQLite {
+	if q.dialect == database.SQLite {
 		return q.redriveSQLiteChunk(ctx, queueName, limit)
 	}
 	return q.redriveLockedChunk(ctx, queueName, limit)
@@ -697,7 +697,7 @@ func (q *Queue) redriveLockedChunk(ctx context.Context, queueName string, limit 
 		WHERE storage_scope = ? AND queue_key = ? AND queue_name = ? AND state = %d
 		ORDER BY state_changed_at_us, message_key
 		LIMIT ? FOR UPDATE SKIP LOCKED`, messagesTable, stateDead)
-	rows, err := tx.QueryContext(ctx, q.dialect.bind(selectQuery),
+	rows, err := tx.QueryContext(ctx, q.dialect.Bind(selectQuery),
 		q.storageScope,
 		hashKey(queueName),
 		[]byte(queueName),
@@ -727,14 +727,14 @@ func (q *Queue) redriveLockedChunk(ctx context.Context, queueName string, limit 
 		return 0, nil
 	}
 
-	now := q.dialect.nowMicros()
+	now := q.dialect.NowMicros()
 	update := fmt.Sprintf(`UPDATE %s SET
 		state = %d, attempt = 0, delay_ns = 0, available_at_us = %s,
 		visibility_deadline_us = NULL, delivery_token = NULL, state_changed_at_us = %s
 		WHERE storage_scope = ? AND message_key = ? AND state = %d`,
 		messagesTable, statePending, now, now, stateDead)
 	for _, key := range keys {
-		result, updateErr := tx.ExecContext(ctx, q.dialect.bind(update), q.storageScope, key)
+		result, updateErr := tx.ExecContext(ctx, q.dialect.Bind(update), q.storageScope, key)
 		if updateErr != nil {
 			return 0, fmt.Errorf("sql queue: redrive message: %w", updateErr)
 		}
@@ -753,7 +753,7 @@ func (q *Queue) redriveLockedChunk(ctx context.Context, queueName string, limit 
 }
 
 func (q *Queue) redriveSQLiteChunk(ctx context.Context, queueName string, limit int) (int, error) {
-	now := q.dialect.nowMicros()
+	now := q.dialect.NowMicros()
 	query := fmt.Sprintf(`UPDATE %s SET
 		state = %d, attempt = 0, delay_ns = 0, available_at_us = %s,
 		visibility_deadline_us = NULL, delivery_token = NULL, state_changed_at_us = %s

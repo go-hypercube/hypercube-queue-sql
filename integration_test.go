@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/database"
+
 	"github.com/go-hypercube/go-hypercube/queue"
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -19,9 +21,9 @@ import (
 func TestLiveQueue(t *testing.T) {
 	for _, tc := range []struct {
 		env, driver string
-		dialect     Dialect
+		dialect     database.Dialect
 	}{
-		{"POSTGRES_DSN", "pgx", PostgreSQL}, {"MYSQL_DSN", "mysql", MySQL},
+		{"POSTGRES_DSN", "pgx", database.Postgres}, {"MYSQL_DSN", "mysql", database.MySQL},
 	} {
 		t.Run(tc.env, func(t *testing.T) {
 			dsn := os.Getenv(tc.env)
@@ -34,7 +36,7 @@ func TestLiveQueue(t *testing.T) {
 }
 
 // TestLiveQueue exercises native backend scripts and cross-client ownership.
-func liveQueueContract(t *testing.T, driver, dsn string, dialect Dialect) {
+func liveQueueContract(t *testing.T, driver, dsn string, dialect database.Dialect) {
 	t.Helper()
 	open := func() *sql.DB {
 		db, err := sql.Open(driver, dsn)
@@ -186,7 +188,7 @@ func livePop(t *testing.T, ctx context.Context, q *Queue, name string) *queue.Me
 	}
 }
 
-func queues(t *testing.T, first, second *sql.DB, dialect Dialect, options ...Option) (*Queue, *Queue) {
+func queues(t *testing.T, first, second *sql.DB, dialect database.Dialect, options ...Option) (*Queue, *Queue) {
 	t.Helper()
 	options = append(options, WithPollingTimeout(0), WithStorageNamespace("hc-queue-test:"+rand.Text()))
 	q, err := New(first, dialect, options...)
@@ -200,7 +202,7 @@ func queues(t *testing.T, first, second *sql.DB, dialect Dialect, options ...Opt
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_, err := second.ExecContext(ctx, q.dialect.bind("DELETE FROM hypercube_queue_messages WHERE storage_scope=?"), q.storageScope)
+		_, err := second.ExecContext(ctx, q.dialect.Bind("DELETE FROM hypercube_queue_messages WHERE storage_scope=?"), q.storageScope)
 		require.NoError(t, err)
 	})
 	return q, peer
@@ -218,9 +220,9 @@ func liveBatchError(t *testing.T, err, want error) {
 func TestLiveQueueSkipLocked(t *testing.T) {
 	for _, tc := range []struct {
 		env, driver string
-		dialect     Dialect
+		dialect     database.Dialect
 	}{
-		{"POSTGRES_DSN", "pgx", PostgreSQL}, {"MYSQL_DSN", "mysql", MySQL},
+		{"POSTGRES_DSN", "pgx", database.Postgres}, {"MYSQL_DSN", "mysql", database.MySQL},
 	} {
 		t.Run(tc.env, func(t *testing.T) {
 			dsn := os.Getenv(tc.env)
@@ -244,7 +246,7 @@ func TestLiveQueueSkipLocked(t *testing.T) {
 			require.NoError(t, err)
 			defer rollback(tx)
 			var key string
-			require.NoError(t, tx.QueryRowContext(ctx, tc.dialect.bind("SELECT message_key FROM hypercube_queue_messages WHERE storage_scope=? AND message_key=? FOR UPDATE"), q.storageScope, hashKey("locked")).Scan(&key))
+			require.NoError(t, tx.QueryRowContext(ctx, tc.dialect.Bind("SELECT message_key FROM hypercube_queue_messages WHERE storage_scope=? AND message_key=? FOR UPDATE"), q.storageScope, hashKey("locked")).Scan(&key))
 			bounded, stop := context.WithTimeout(ctx, 2*time.Second)
 			deliveries, err := peer.Pop(bounded, "jobs", 2)
 			stop()
@@ -280,7 +282,7 @@ func TestLivePostgresFreshSchema(t *testing.T) {
 	}()
 	_, err = db.ExecContext(t.Context(), `SET search_path TO "`+schema+`"`)
 	require.NoError(t, err)
-	q, err := New(db, PostgreSQL)
+	q, err := New(db, database.Postgres)
 	require.NoError(t, err)
 	require.NoError(t, q.Migrate(t.Context()))
 	require.NoError(t, q.Migrate(t.Context()))
