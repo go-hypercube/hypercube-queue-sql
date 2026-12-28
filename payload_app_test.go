@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/go-hypercube/go-hypercube/database"
+
 	"github.com/go-hypercube/go-hypercube/app"
 	"github.com/go-hypercube/go-hypercube/job"
 	"github.com/go-hypercube/go-hypercube/job/payload"
@@ -36,7 +38,7 @@ func TestFreshApplicationEncryptedSQLRecovery(t *testing.T) {
 	construct := func() (*app.App, *sql.DB, *sqlqueue.Queue) {
 		db, err := sql.Open("sqlite3", path)
 		require.NoError(t, err)
-		q, err := sqlqueue.New(db, sqlqueue.SQLite, sqlqueue.WithPollingTimeout(0))
+		q, err := sqlqueue.New(db, database.SQLite, sqlqueue.WithPollingTimeout(0))
 		require.NoError(t, err)
 		require.NoError(t, q.Migrate(t.Context()))
 		protector, err := payload.New(payload.Options{RequireAll: true, ActiveKeyID: "persistent", Keys: map[string][]byte{"persistent": bytes.Repeat([]byte{7}, 32)}})

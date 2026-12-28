@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/database"
+
 	"github.com/go-hypercube/go-hypercube/job/payload"
 	"github.com/go-hypercube/go-hypercube/queue"
 	sqlqueue "github.com/go-hypercube/hypercube-queue-sql"
@@ -24,7 +26,7 @@ func TestEncryptedPayloadRestartAndRedrive(t *testing.T) {
 	connect := func() (*sql.DB, *sqlqueue.Queue) {
 		db, e := sql.Open("sqlite3", path)
 		require.NoError(t, e)
-		q, e := sqlqueue.New(db, sqlqueue.SQLite, sqlqueue.WithPollingTimeout(0))
+		q, e := sqlqueue.New(db, database.SQLite, sqlqueue.WithPollingTimeout(0))
 		require.NoError(t, e)
 		require.NoError(t, q.Migrate(t.Context()))
 		return db, q
