@@ -16,6 +16,7 @@ func migrationStatements(d database.Dialect) []string {
 	case database.Postgres:
 		return []string{
 			`CREATE TABLE IF NOT EXISTS hypercube_queue_messages (
+ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 				storage_scope CHAR(64) NOT NULL,
 				message_key CHAR(64) NOT NULL,
 				queue_key CHAR(64) NOT NULL,
@@ -37,7 +38,7 @@ func migrationStatements(d database.Dialect) []string {
 				delivery_token VARCHAR(64) NULL,
 				enqueue_token VARCHAR(64) NOT NULL,
 				state_changed_at_us BIGINT NOT NULL,
-				PRIMARY KEY (storage_scope, message_key)
+				UNIQUE (storage_scope, message_key)
 			)`,
 			`CREATE INDEX IF NOT EXISTS hypercube_queue_pending_idx
 				ON hypercube_queue_messages (storage_scope, queue_key, state, available_at_us)`,
@@ -49,6 +50,7 @@ func migrationStatements(d database.Dialect) []string {
 	case database.MySQL:
 		return []string{
 			`CREATE TABLE IF NOT EXISTS hypercube_queue_messages (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY,
 				storage_scope CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
 				message_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
 				queue_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -70,7 +72,7 @@ func migrationStatements(d database.Dialect) []string {
 				delivery_token VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
 				enqueue_token VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
 				state_changed_at_us BIGINT NOT NULL,
-				PRIMARY KEY (storage_scope, message_key),
+				UNIQUE (storage_scope, message_key),
 				INDEX hypercube_queue_pending_idx (storage_scope, queue_key, state, available_at_us),
 				INDEX hypercube_queue_inflight_idx (storage_scope, queue_key, state, visibility_deadline_us),
 				INDEX hypercube_queue_state_idx (storage_scope, queue_key, state, state_changed_at_us)
@@ -79,6 +81,7 @@ func migrationStatements(d database.Dialect) []string {
 	case database.SQLite:
 		return []string{
 			`CREATE TABLE IF NOT EXISTS hypercube_queue_messages (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
 				storage_scope TEXT NOT NULL,
 				message_key TEXT NOT NULL,
 				queue_key TEXT NOT NULL,
@@ -100,7 +103,7 @@ func migrationStatements(d database.Dialect) []string {
 				delivery_token TEXT NULL,
 				enqueue_token TEXT NOT NULL,
 				state_changed_at_us INTEGER NOT NULL,
-				PRIMARY KEY (storage_scope, message_key)
+				UNIQUE (storage_scope, message_key)
 			)`,
 			`CREATE INDEX IF NOT EXISTS hypercube_queue_pending_idx
 				ON hypercube_queue_messages (storage_scope, queue_key, state, available_at_us)`,

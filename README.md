@@ -294,3 +294,21 @@ Shared application cache and queue are optional. Injected resources remain calle
 
 Local CI compatibility: run `make ci-check` before pushing changes. See
 [local CI checks](docs/local-ci.md) for prerequisites, full tests, and logs.
+
+## SQL row identities during development
+
+Framework and bundled example tables use a database-generated signed 64-bit `id`
+primary key. PostgreSQL uses `BIGINT GENERATED ALWAYS AS IDENTITY`, MySQL uses
+`BIGINT AUTO_INCREMENT`, and SQLite uses `INTEGER PRIMARY KEY AUTOINCREMENT`.
+Public UUIDs and opaque record identifiers remain unique secondary identifiers
+(`public_id`); derived hashes use named lookup columns. Internal relationships
+use numeric foreign keys. Standalone authorization subjects and notification
+recipients remain external strings. Public Go fields, routes, and JSON IDs keep
+their existing meaning. Notification pagination still orders by public delivery ID.
+
+These initial schemas replace the development schemas; no backfill is provided.
+Before using them with an existing development database, deliberately reset or
+recreate that disposable database and reapply migrations and seeders. Back up any
+needed data first. Startup does not automatically erase or convert existing data.
+Generated IDs increase for successful sequential inserts, but need not be gapless
+or reflect transaction commit order. Upserts retain the existing numeric identity.

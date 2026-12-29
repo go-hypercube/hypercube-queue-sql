@@ -42,6 +42,7 @@ func TestQueueImplementsAllContractsAndMigratesIdempotently(t *testing.T) {
 	`).Scan(&table)
 	require.NoError(t, err)
 	require.Equal(t, "hypercube_queue_messages", table)
+	assertNumericPrimaryKeys(t, db, database.SQLite, "hypercube_queue_messages")
 	// Fresh schemas declare the encoding column with a non-null plaintext default.
 	var notNull int
 	var defaultValue string
