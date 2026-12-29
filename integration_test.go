@@ -198,6 +198,7 @@ func queues(t *testing.T, first, second *sql.DB, dialect database.Dialect, optio
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	require.NoError(t, q.Migrate(ctx))
+	assertNumericPrimaryKeys(t, first, dialect, "hypercube_queue_messages")
 	require.NoError(t, q.Migrate(ctx))
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

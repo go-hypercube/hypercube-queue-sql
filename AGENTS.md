@@ -81,3 +81,13 @@ investigating CI. If a required tool, service, disk budget, or network access is
 unavailable, state what remains unverified. Do not commit or create a PR with an
 unresolved required check failure unless the user explicitly authorizes that
 exception; preserve the changes and report the blocker instead of claiming success.
+
+## SQL identity conventions
+
+Use generated signed 64-bit `id` primary keys for persistent framework and example
+tables. Keep dialect DDL helpers private to this repository. Preserve public IDs
+and former composite keys with unique constraints; omit generated IDs on insert
+and retain them on upsert. Use numeric foreign keys for local records, translating
+public IDs at API boundaries. Keep external authorization subjects and notification
+recipients as strings. Parser-only SQL fixtures are exempt. Initial-schema changes
+require an explicit development database reset; never automatically erase data.
