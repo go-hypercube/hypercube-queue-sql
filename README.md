@@ -292,8 +292,6 @@ the uint8 range and preserve unknown in-range encodings.
 
 Shared application cache and queue are optional. Injected resources remain caller-owned. This queue uses its own SQL connection; the application can omit shared SQL and cache. Application shutdown leaves the pool open.
 
-Local CI compatibility: run `make ci-check` before pushing changes. See
-[local CI checks](docs/local-ci.md) for prerequisites, full tests, and logs.
 
 ## SQL row identities during development
 
